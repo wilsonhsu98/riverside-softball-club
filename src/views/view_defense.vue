@@ -1005,7 +1005,14 @@ export default {
   watch: {
     boxSummary: {
       handler() {
-        if (this.boxSummary.game && this.init) {
+        // This immediate run happens before created() switches the store to
+        // the route's game, so skip a box that still belongs to another game
+        // instead of filling the form with it and spending `init`.
+        if (
+          this.boxSummary.game &&
+          this.boxSummary.game === this.$route.params.game &&
+          this.init
+        ) {
           this.init = false;
           const {
             result,
