@@ -26,5 +26,8 @@ export default new Vuex.Store({
     game,
     career,
   },
-  strict: true,
+  // Strict mode deep-walks the whole state tree (~11k PA records) after every
+  // commit, adding ~100ms to each one. Opt in with VUE_APP_VUEX_STRICT=true
+  // when hunting for mutations outside handlers.
+  strict: process.env.VUE_APP_VUEX_STRICT === 'true',
 });

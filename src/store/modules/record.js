@@ -637,6 +637,10 @@ const state = {
     MVP: [],
   },
   box: [],
+  // Which records generation `box` was computed from. The two are committed
+  // at different times, so views can tell when `box` still lags `records`.
+  recordsVersion: 0,
+  boxVersion: 0,
   boxDisplay: 'content',
   otherConditions: [],
   unionOrIntersect: 'union',
@@ -987,17 +991,21 @@ const getters = {
   periodGames: state => state.period.find(item => item.select).games || [],
   itemStats: state => state.itemStats,
   box: state => state.box,
+  boxFresh: state => state.boxVersion === state.recordsVersion,
   boxDisplay: state => state.boxDisplay,
   otherConditions: state => state.otherConditions,
   unionOrIntersect: state => state.unionOrIntersect,
   pitcherGameCount: state => state.pitcherGameCount,
 };
 
+let statsRunId = 0;
+let statsReadyTeam = null;
+
 const actions = {
   initFromLS({ commit }) {
     commit(types.INIT_FROM_LS);
   },
-  async operateGames({ commit }, changedData) {
+  async operateGames({ commit }, changedData, teamCode) {
     const dates = changedData
       .filter(item => item.data.timestamp)
       .map(item => new Date(item.data.timestamp.seconds * 1000));
@@ -1026,10 +1034,25 @@ const actions = {
     commit(types.GET_PERIOD, period);
     commit(types.GET_RECORDS, records);
     commit(types.GET_GAMELIST, period);
-    await actions.workerGenStatistics({ commit });
-    await actions.workerGenPitcherStatistics({ commit });
-    await actions.workerItemStats({ commit });
+
+    // The worker queue is FIFO and the scoring screens only wait on the box,
+    // so compute it before the season-wide stats. Once the stats have been
+    // built for this team, an update no longer needs to hold the loading
+    // overlay for them.
+    const runId = ++statsRunId;
     await actions.workerBox({ commit });
+    if (teamCode && statsReadyTeam === teamCode) {
+      commit(rootTypes.LOADING, false);
+    }
+    // A newer update re-reads the same state, so older runs can stop early.
+    if (runId !== statsRunId) return;
+    await actions.workerGenStatistics({ commit });
+    if (runId !== statsRunId) return;
+    await actions.workerGenPitcherStatistics({ commit });
+    if (runId !== statsRunId) return;
+    await actions.workerItemStats({ commit });
+    if (runId !== statsRunId) return;
+    statsReadyTeam = teamCode;
     commit(rootTypes.LOADING, false);
   },
   async setPeriod({ commit }, value) {
@@ -1153,17 +1176,21 @@ const actions = {
       // );
       // commit(types.SET_BOX, data);
       // return;
+      // The box only reads the current game, so don't clone the whole season
+      // into the worker.
+      const version = state.recordsVersion;
+      const game = state.game;
       const data = await callWorkerQueued({
         cmd: 'Box',
-        games: state.games,
-        game: state.game,
+        games: state.games.filter(item => item.game === game),
+        game,
         players: state.players,
-        records: state.records,
+        records: state.records.filter(item => item._table === game),
         role: rootState.role,
       });
-      commit(types.SET_BOX, data);
+      commit(types.SET_BOX, { box: data, version });
     } else {
-      commit(types.SET_BOX, []);
+      commit(types.SET_BOX, { box: [], version: state.recordsVersion });
     }
   },
   setBoxDisplay({ commit }, value) {
@@ -1273,7 +1300,10 @@ const mutations = {
     state.players = data;
   },
   [types.GET_RECORDS](state, data) {
-    state.records = data;
+    // Records are read-only and make up most of the state tree. Frozen
+    // objects are skipped when Vue 2 makes the state reactive.
+    state.records = Object.freeze(data.map(item => Object.freeze(item)));
+    state.recordsVersion += 1;
   },
   [types.SET_PERIOD](state, data) {
     state.period = state.period.map(item => ({
@@ -1378,8 +1408,9 @@ const mutations = {
   [types.SET_ITEMSTATS](state, data) {
     state.itemStats = data;
   },
-  [types.SET_BOX](state, data) {
-    state.box = data;
+  [types.SET_BOX](state, { box, version }) {
+    state.box = box;
+    state.boxVersion = version;
   },
   [types.SET_BOX_DISPLAY](state, value) {
     state.boxDisplay = value;

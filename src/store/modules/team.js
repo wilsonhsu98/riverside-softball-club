@@ -660,6 +660,7 @@ const actions = {
                   id,
                   data: { ...data },
                 })),
+                teamCode,
               );
 
               const players = Object.keys(players_).map(name => ({

@@ -1485,6 +1485,7 @@ export default {
     };
   },
   created() {
+    this.paSig = '';
     this.setPa();
   },
   mounted() {
@@ -1734,7 +1735,16 @@ export default {
     setInn(val) {
       this.inn = val;
     },
+    paSignature() {
+      return JSON.stringify([
+        this.$route.params.game,
+        this.$route.params.order,
+        this.boxSummary.contents,
+        this.box,
+      ]);
+    },
     setPa() {
+      this.paSig = this.paSignature();
       if (!this.forcast) {
         ['first', 'second', 'third'].forEach(b => {
           this.base[b].name = '';
@@ -2311,9 +2321,10 @@ export default {
   },
   watch: {
     box() {
-      this.setPa();
-    },
-    teamInfo() {
+      // `box` is recomputed after the records land, so it can lag behind them
+      // for a moment; wait for the matching one. A repeat of what was already
+      // applied must not reset what the user has started entering.
+      if (!this.boxFresh || this.paSignature() === this.paSig) return;
       this.setPa();
     },
     content(newVal, oldVal) {
@@ -2392,6 +2403,7 @@ export default {
     ...mapGetters([
       'teamInfo',
       'box',
+      'boxFresh',
       'boxSummary',
       'currentTeamIcon',
       'pa',
