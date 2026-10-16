@@ -597,7 +597,11 @@ export default {
     };
   },
   created() {
+    // Not from an immediate watcher: that would run before the `content`
+    // watcher exists, which then never sees the initial content and leaves the
+    // base/RBI controls disabled.
     this.setPa();
+    if (this.boxFresh) this.init = false;
   },
   methods: {
     ...mapActions([
@@ -1125,14 +1129,14 @@ export default {
     },
   },
   watch: {
-    box: {
-      handler() {
-        if (this.init) {
-          this.init = false;
-          this.setPa();
-        }
-      },
-      immediate: true,
+    box() {
+      // setPa only needs to catch up once: a direct load of this page gets its
+      // records before the box. Later changes (e.g. another recorder saving)
+      // must not overwrite what is being edited.
+      if (this.init && this.boxFresh) {
+        this.init = false;
+        this.setPa();
+      }
     },
     // teamInfo() {
     //   this.setPa();
@@ -1183,7 +1187,14 @@ export default {
     },
   },
   computed: {
-    ...mapGetters(['teamInfo', 'box', 'boxSummary', 'currentTeamIcon', 'pa']),
+    ...mapGetters([
+      'teamInfo',
+      'box',
+      'boxFresh',
+      'boxSummary',
+      'currentTeamIcon',
+      'pa',
+    ]),
   },
 };
 </script>
