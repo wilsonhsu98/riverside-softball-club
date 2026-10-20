@@ -322,6 +322,7 @@ header {
     height: 16px;
     margin-top: -16px;
     cursor: pointer;
+    margin-left: auto;
   }
 }
 @media only screen and (max-width: 990px) {
