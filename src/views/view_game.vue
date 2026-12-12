@@ -439,18 +439,9 @@
           @click="setBoxDisplay(item)"
           >{{ $t(`box_display_${item}`) }}</span
         >
-        <span
-          v-if="
-            box.slice(1).length &&
-              !isAnonymous &&
-              gameStatus === 'lock' &&
-              !isViewMode
-          "
-          class="gen-graphic share"
-          @click="screenshot"
-        >
-          <i class="fa fa-facebook-square"></i>
-          {{ $t('fb_share') }}
+        <span v-if="canScreenshot" class="gen-graphic" @click="showScreenshot">
+          <i class="fa fa-camera"></i>
+          {{ $t('box_screenshot') }}
         </span>
         <span
           v-if="Object.keys(boxSummary.positions || {}).length"
@@ -1025,6 +1016,15 @@
       </div>
     </div>
 
+    <box-screenshot
+      v-if="screenshotUrl"
+      :src="screenshotUrl"
+      :width="screenshotWidth"
+      :fileNamePrefix="`${$route.params.team}_${$route.params.game}`"
+      @close="closeScreenshot"
+      @share="shareScreenshot"
+    />
+
     <div
       v-if="firstGuide"
       class="image-modal first-guide"
@@ -1143,10 +1143,6 @@
         background-color: $current_user_bgcolor;
         border-color: $current_user_bgcolor;
         color: #fff;
-        &.share {
-          background-color: #365899;
-          border-color: #365899;
-        }
       }
     }
   }
@@ -2059,6 +2055,27 @@ import config from '../../config';
 import { calcCurrentOut, formatContent, sumByInn } from '../libs/utils';
 import { getLastOrderPosition } from '../store/modules/record';
 
+// 截圖時的版面調整：拿掉「文字／代號」那列，上方摘要卡片不要圓角、
+// 也不要跟下方表格之間的間距
+const CAPTURE_STYLES = [
+  ['.sticky-display-btn', { display: 'none' }],
+  ['.box-summary', { borderRadius: '0', marginBottom: '0' }],
+];
+
+// 套用在 root（整份文件或容器）內的元素上，回傳還原用的函式
+function applyCaptureStyles(root) {
+  const undo = [];
+  CAPTURE_STYLES.forEach(([selector, styles]) => {
+    const ele = root.querySelector(selector);
+    if (!ele) return;
+    Object.entries(styles).forEach(([prop, value]) => {
+      undo.push([ele, prop, ele.style[prop]]);
+      ele.style[prop] = value;
+    });
+  });
+  return () => undo.forEach(([ele, prop, old]) => (ele.style[prop] = old));
+}
+
 export default {
   data() {
     return {
@@ -2100,6 +2117,9 @@ export default {
       editVideo: false,
       positions: undefined,
       orders: undefined,
+      screenshotUrl: '',
+      screenshotBlob: null,
+      screenshotWidth: 0,
       hideLastColumn: false,
       currentPlayer: undefined,
       startedPlayers: [],
@@ -2158,6 +2178,9 @@ export default {
       this.lastOrderPosition = lastOrderPosition;
     }
   },
+  beforeDestroy() {
+    this.closeScreenshot();
+  },
   methods: {
     ...mapActions([
       'setGame',
@@ -2168,34 +2191,90 @@ export default {
       'startClock',
       'alert',
     ]),
-    screenshot() {
-      this.toggleLoading(true);
+    async captureGame() {
       const actionBar = document.querySelector('.action');
       if (actionBar) actionBar.style.visibility = 'hidden';
-      const { width } = this.$refs.container.getBoundingClientRect();
-      html2canvas(this.$refs.container, {
-        useCORS: true,
-        logging: false,
-        // y: window.scrollY + top,
-        // x: (window.innerWidth - width) / 2,
-        scrollY: 0,
-        scrollX: 0,
-        width,
-        height: this.$refs.container.scrollHeight,
-        backgroundColor: window
-          .getComputedStyle(document.documentElement)
-          .getPropertyValue('--site-bg'),
-        ignoreElements: ele =>
-          ['fa-video-camera', 'gen-graphic', 'fa-map-marker'].some(cls =>
-            ele.classList.contains(cls),
-          ),
+      try {
+        const container = this.$refs.container;
+        const { width } = container.getBoundingClientRect();
+        // 先套用截圖版面量出高度，同步量完就還原，瀏覽器不會繪製中間狀態
+        const restore = applyCaptureStyles(container);
+        const height = container.scrollHeight;
+        restore();
+        return await html2canvas(container, {
+          useCORS: true,
+          logging: false,
+          // y: window.scrollY + top,
+          // x: (window.innerWidth - width) / 2,
+          scrollY: 0,
+          scrollX: 0,
+          width,
+          height,
+          onclone: clonedDoc => {
+            applyCaptureStyles(clonedDoc);
+          },
+          // 高 DPR 手機 + 長頁面容易超過 canvas 面積上限而產生空白圖
+          scale: Math.min(window.devicePixelRatio || 1, 2),
+          backgroundColor: window
+            .getComputedStyle(document.documentElement)
+            .getPropertyValue('--site-bg'),
+          ignoreElements: ele =>
+            ['fa-video-camera', 'gen-graphic', 'fa-map-marker'].some(cls =>
+              ele.classList.contains(cls),
+            ),
+        });
+      } finally {
+        if (actionBar) actionBar.style.visibility = '';
+      }
+    },
+    showScreenshot() {
+      this.toggleLoading(true);
+      this.captureGame()
+        .then(
+          canvas =>
+            new Promise((resolve, reject) =>
+              canvas.toBlob(
+                blob =>
+                  blob ? resolve(blob) : reject(new Error('toBlob failed')),
+                'image/png',
+              ),
+            ),
+        )
+        .then(blob => {
+          this.closeScreenshot();
+          this.screenshotBlob = blob;
+          this.screenshotWidth = Math.round(
+            this.$refs.container.getBoundingClientRect().width,
+          );
+          this.screenshotUrl = URL.createObjectURL(blob);
+        })
+        .catch(err => {
+          console.log(err);
+        })
+        .then(() => {
+          this.toggleLoading(false);
+        });
+    },
+    closeScreenshot() {
+      if (this.screenshotUrl) {
+        URL.revokeObjectURL(this.screenshotUrl);
+        this.screenshotUrl = '';
+      }
+      this.screenshotBlob = null;
+      this.screenshotWidth = 0;
+    },
+    shareScreenshot() {
+      if (!this.screenshotBlob) return;
+      this.toggleLoading(true);
+      new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(this.screenshotBlob);
       })
-        .then(canvas => {
-          // document.body.appendChild(canvas);
-          const actionBar = document.querySelector('.action');
-          if (actionBar) actionBar.style.visibility = '';
+        .then(base64 => {
           const formData = new FormData();
-          formData.append('image', canvas.toDataURL('image/png').split(',')[1]);
+          formData.append('image', base64);
           formData.append('album', config.imgur.albumShare);
           return axios.post(
             'https://riversidesoftballclub.netlify.app/.netlify/functions/index/upload_to_imgur',
@@ -2660,6 +2739,14 @@ export default {
       'isViewMode',
       'records',
     ]),
+    canScreenshot() {
+      return (
+        this.box.slice(1).length &&
+        !this.isAnonymous &&
+        this.gameStatus === 'lock' &&
+        !this.isViewMode
+      );
+    },
   },
   watch: {
     boxSummary: {
