@@ -2055,10 +2055,11 @@ import config from '../../config';
 import { calcCurrentOut, formatContent, sumByInn } from '../libs/utils';
 import { getLastOrderPosition } from '../store/modules/record';
 
-// 截圖時的版面調整：拿掉「文字／代號」那列，上方摘要卡片不要圓角、
-// 也不要跟下方表格之間的間距
+// 截圖時的版面調整：拿掉「文字／代號」那列與鎖頭、資訊等操作圖示（連同
+// 它們佔的高度），上方摘要卡片不要圓角、也不要跟下方表格之間的間距
 const CAPTURE_STYLES = [
   ['.sticky-display-btn', { display: 'none' }],
+  ['.action', { display: 'none' }],
   ['.box-summary', { borderRadius: '0', marginBottom: '0' }],
 ];
 
@@ -2191,41 +2192,35 @@ export default {
       'startClock',
       'alert',
     ]),
-    async captureGame() {
-      const actionBar = document.querySelector('.action');
-      if (actionBar) actionBar.style.visibility = 'hidden';
-      try {
-        const container = this.$refs.container;
-        const { width } = container.getBoundingClientRect();
-        // 先套用截圖版面量出高度，同步量完就還原，瀏覽器不會繪製中間狀態
-        const restore = applyCaptureStyles(container);
-        const height = container.scrollHeight;
-        restore();
-        return await html2canvas(container, {
-          useCORS: true,
-          logging: false,
-          // y: window.scrollY + top,
-          // x: (window.innerWidth - width) / 2,
-          scrollY: 0,
-          scrollX: 0,
-          width,
-          height,
-          onclone: clonedDoc => {
-            applyCaptureStyles(clonedDoc);
-          },
-          // 高 DPR 手機 + 長頁面容易超過 canvas 面積上限而產生空白圖
-          scale: Math.min(window.devicePixelRatio || 1, 2),
-          backgroundColor: window
-            .getComputedStyle(document.documentElement)
-            .getPropertyValue('--site-bg'),
-          ignoreElements: ele =>
-            ['fa-video-camera', 'gen-graphic', 'fa-map-marker'].some(cls =>
-              ele.classList.contains(cls),
-            ),
-        });
-      } finally {
-        if (actionBar) actionBar.style.visibility = '';
-      }
+    captureGame() {
+      const container = this.$refs.container;
+      const { width } = container.getBoundingClientRect();
+      // 先套用截圖版面量出高度，同步量完就還原，瀏覽器不會繪製中間狀態
+      const restore = applyCaptureStyles(container);
+      const height = container.scrollHeight;
+      restore();
+      return html2canvas(container, {
+        useCORS: true,
+        logging: false,
+        // y: window.scrollY + top,
+        // x: (window.innerWidth - width) / 2,
+        scrollY: 0,
+        scrollX: 0,
+        width,
+        height,
+        onclone: clonedDoc => {
+          applyCaptureStyles(clonedDoc);
+        },
+        // 高 DPR 手機 + 長頁面容易超過 canvas 面積上限而產生空白圖
+        scale: Math.min(window.devicePixelRatio || 1, 2),
+        backgroundColor: window
+          .getComputedStyle(document.documentElement)
+          .getPropertyValue('--site-bg'),
+        ignoreElements: ele =>
+          ['fa-video-camera', 'gen-graphic', 'fa-map-marker'].some(cls =>
+            ele.classList.contains(cls),
+          ),
+      });
     },
     showScreenshot() {
       this.toggleLoading(true);
