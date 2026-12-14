@@ -995,6 +995,7 @@
       v-if="lineup"
       :players="lineup.players"
       :positions="lineup.positions"
+      :displayMode="boxDisplay"
       :fileNamePrefix="`${$route.params.team}_${$route.params.game}`"
       @close="lineup = undefined"
     />

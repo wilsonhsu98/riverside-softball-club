@@ -57,7 +57,8 @@ img {
 import { getNameNumber } from '../libs/utils';
 
 export default {
-  props: ['players', 'fileNamePrefix'],
+  // displayMode：頁面的「文字／代號」（'content' | 'code'），選文字時守位顯示中文
+  props: ['players', 'fileNamePrefix', 'displayMode'],
   data() {
     return {
       list: this.players || [],
@@ -113,6 +114,16 @@ export default {
     });
   },
   methods: {
+    // 守位格的文字：文字模式用中文名稱（一壘、左外…）；代號模式，
+    // 或沒有中文名稱的（例如 EP）維持原本的代碼
+    hasChineseName(position) {
+      return this.displayMode === 'content' && this.$te(`pos_${position}`);
+    },
+    positionLabel(position) {
+      return this.hasChineseName(position)
+        ? this.$t(`pos_${position}`)
+        : this.$t(position);
+    },
     draw(nameMaxWidth) {
       const scale = 2;
       const lineWidth = 2 * scale;
@@ -124,7 +135,12 @@ export default {
       const hasPosition = this.list.some(
         ({ position }) => position && position !== '?' && position !== 'EP',
       );
-      const positionWidth = hasPosition ? 40 * scale : 0;
+      // 中文守位（兩個字）左右各多留 2px，方框比代號寬 4px
+      const useChinese = this.list.some(({ position }) =>
+        this.hasChineseName(position),
+      );
+      const positionExtra = hasPosition && useChinese ? 4 * scale : 0;
+      const positionWidth = hasPosition ? 40 * scale + positionExtra : 0;
       const borderRadius = 5 * scale;
       const canvasWidth = orderWidth + nameWidth + positionWidth;
       const canvasHeight = (this.list.length * 45 - 3) * scale;
@@ -226,8 +242,8 @@ export default {
           ctx.font = `${16 * scale}px Arial`;
           ctx.textAlign = 'center';
           ctx.fillText(
-            this.$t(player.position),
-            orderWidth + nameWidth + 18.5 * scale,
+            this.positionLabel(player.position),
+            orderWidth + nameWidth + 18.5 * scale + positionExtra / 2,
             (diameter + 13 * scale) * index + 27 * scale,
           );
         }

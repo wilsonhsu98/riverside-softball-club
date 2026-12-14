@@ -2,7 +2,11 @@
   <div>
     <!-- 看不見的繪圖區：沿用棒次圖、守位圖現成的 canvas，畫好後交給下面合成 -->
     <div class="renderers">
-      <starting-player :players="players" @rendered="onLineup" />
+      <starting-player
+        :players="players"
+        :displayMode="displayMode"
+        @rendered="onLineup"
+      />
       <coordination
         v-if="hasPositions"
         :no_track="true"
@@ -36,7 +40,7 @@ const GAP = 16;
 const TIMEOUT = 8000;
 
 export default {
-  props: ['players', 'positions', 'fileNamePrefix'],
+  props: ['players', 'positions', 'fileNamePrefix', 'displayMode'],
   data() {
     return {
       lineup: null,
