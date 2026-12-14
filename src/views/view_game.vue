@@ -443,15 +443,8 @@
           <i class="fa fa-camera"></i>
           {{ $t('box_screenshot') }}
         </span>
-        <span
-          v-if="Object.keys(boxSummary.positions || {}).length"
-          class="gen-graphic"
-          @click="getPositions"
-        >
-          {{ $t('box_position') }}
-        </span>
-        <span class="gen-graphic" @click="getOrders">
-          {{ $t('box_order') }}
+        <span class="gen-graphic" @click="getLineup">
+          {{ $t('box_lineup') }}
         </span>
       </div>
       <div class="box-table simple" v-if="box.slice(1).length">
@@ -997,24 +990,13 @@
       </div>
     </div>
 
-    <div v-if="positions" class="image-modal" @click="closePositions">
-      <div>
-        <coordination
-          :no_track="true"
-          :positions="positions"
-          :fileNamePrefix="`${$route.params.team}_${$route.params.game}`"
-        />
-      </div>
-    </div>
-
-    <div v-if="orders" class="image-modal" @click="closeOrders">
-      <div>
-        <starting-player
-          :players="orders"
-          :fileNamePrefix="`${$route.params.team}_${$route.params.game}`"
-        />
-      </div>
-    </div>
+    <lineup-image
+      v-if="lineup"
+      :players="lineup.players"
+      :positions="lineup.positions"
+      :fileNamePrefix="`${$route.params.team}_${$route.params.game}`"
+      @close="lineup = undefined"
+    />
 
     <box-screenshot
       v-if="screenshotUrl"
@@ -2116,8 +2098,7 @@ export default {
       stillCanEditOrder: false,
       firstGuide: false,
       editVideo: false,
-      positions: undefined,
-      orders: undefined,
+      lineup: undefined,
       screenshotUrl: '',
       screenshotBlob: null,
       screenshotWidth: 0,
@@ -2423,8 +2404,8 @@ export default {
         window.localStorage.removeItem(this.hiddenStorageKey);
       }
     },
-    getPositions() {
-      this.positions = Object.keys(this.boxSummary.positions || {}).reduce(
+    buildPositions() {
+      return Object.keys(this.boxSummary.positions || {}).reduce(
         (acc, position) => {
           return {
             ...acc,
@@ -2434,13 +2415,8 @@ export default {
         {},
       );
     },
-    closePositions(e) {
-      if (e.currentTarget === e.target) {
-        this.positions = undefined;
-      }
-    },
-    getOrders() {
-      this.orders = this.box
+    buildOrders() {
+      return this.box
         .slice(1)
         .filter(record => !record.hasOwnProperty('altOrder'))
         .map(({ name }) => ({
@@ -2448,10 +2424,12 @@ export default {
           position: this.getPosition(name),
         }));
     },
-    closeOrders(e) {
-      if (e.currentTarget === e.target) {
-        this.orders = undefined;
-      }
+    // 先發圖卡：棒次圖與守位圖左右並排合成同一張
+    getLineup() {
+      this.lineup = {
+        players: this.buildOrders(),
+        positions: this.buildPositions(),
+      };
     },
     getPlayer(name) {
       return (
