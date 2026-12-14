@@ -2039,17 +2039,32 @@ import { calcCurrentOut, formatContent, sumByInn } from '../libs/utils';
 import { getLastOrderPosition } from '../store/modules/record';
 
 // 截圖時的版面調整：拿掉「文字／代號」那列與鎖頭、資訊等操作圖示（連同
-// 它們佔的高度），上方摘要卡片不要圓角、也不要跟下方表格之間的間距
-const CAPTURE_STYLES = [
-  ['.sticky-display-btn', { display: 'none' }],
-  ['.action', { display: 'none' }],
-  ['.box-summary', { borderRadius: '0', marginBottom: '0' }],
-];
+// 它們佔的高度），上方摘要卡片不要圓角、也不要跟下方表格之間的間距；
+// 卡片底色換成頁面底色（連陰影一起拿掉，不然會多一圈邊），這樣卡片裡
+// 的 tag、記分框（light 白、dark 深灰）才不會跟底色同色、看得出對比
+function getCaptureStyles() {
+  const siteBg = window
+    .getComputedStyle(document.documentElement)
+    .getPropertyValue('--site-bg')
+    .trim();
+  return [
+    ['.sticky-display-btn', { display: 'none' }],
+    ['.action', { display: 'none' }],
+    [
+      '.box-summary',
+      {
+        borderRadius: '0',
+        marginBottom: '0',
+        ...(siteBg ? { backgroundColor: siteBg, boxShadow: 'none' } : {}),
+      },
+    ],
+  ];
+}
 
 // 套用在 root（整份文件或容器）內的元素上，回傳還原用的函式
 function applyCaptureStyles(root) {
   const undo = [];
-  CAPTURE_STYLES.forEach(([selector, styles]) => {
+  getCaptureStyles().forEach(([selector, styles]) => {
     const ele = root.querySelector(selector);
     if (!ele) return;
     Object.entries(styles).forEach(([prop, value]) => {
