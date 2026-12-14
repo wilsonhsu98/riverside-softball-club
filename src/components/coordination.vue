@@ -102,7 +102,7 @@ export default {
     'fileNamePrefix',
     'cornerLabel',
   ],
-  emits: ['change'],
+  emits: ['change', 'rendered'],
   data() {
     return {
       xy: this.values || [],
@@ -1042,6 +1042,7 @@ export default {
       }
 
       this.imgSrc = canvas.toDataURL('image/png');
+      this.$emit('rendered', canvas);
     },
     drawOnbasePlayer({ base, ctx, idx, x, y, img }) {
       const scale = 2;

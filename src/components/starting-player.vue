@@ -119,7 +119,12 @@ export default {
       const orderWidth = 27 * scale;
       const orderHeight = 40 * scale;
       const nameWidth = (81 + nameMaxWidth) * scale;
-      const positionWidth = 40 * scale;
+      // 整場都沒填守位時（沒有資料 '?'，或每個人都只是 'EP'）不畫守位欄，
+      // 名字欄右側改成圓角
+      const hasPosition = this.list.some(
+        ({ position }) => position && position !== '?' && position !== 'EP',
+      );
+      const positionWidth = hasPosition ? 40 * scale : 0;
       const borderRadius = 5 * scale;
       const canvasWidth = orderWidth + nameWidth + positionWidth;
       const canvasHeight = (this.list.length * 45 - 3) * scale;
@@ -174,30 +179,33 @@ export default {
           '#fff',
         );
 
-        ctx.strokeStyle = orderBorderColor;
-        ctx.lineWidth = lineWidth;
-        canvasRadius(
-          orderWidth + nameWidth - 2,
-          yAxis,
-          positionWidth,
-          orderHeight,
-          0,
-          borderRadius,
-          borderRadius,
-          0,
-          '#fff',
-        );
+        if (hasPosition) {
+          ctx.strokeStyle = orderBorderColor;
+          ctx.lineWidth = lineWidth;
+          canvasRadius(
+            orderWidth + nameWidth - 2,
+            yAxis,
+            positionWidth,
+            orderHeight,
+            0,
+            borderRadius,
+            borderRadius,
+            0,
+            '#fff',
+          );
+        }
 
         ctx.strokeStyle = avatarBorderColor;
         ctx.lineWidth = lineWidth;
+        const nameRightRadius = hasPosition ? 0 : borderRadius;
         canvasRadius(
           2 + orderWidth,
           yAxis,
           nameWidth - 4,
           orderHeight,
           0,
-          0,
-          0,
+          nameRightRadius,
+          nameRightRadius,
           0,
           avatarBackgroundColor,
         );
@@ -212,15 +220,17 @@ export default {
           (diameter + 13 * scale) * index + 27 * scale,
         );
 
-        ctx.beginPath();
-        ctx.fillStyle = orderBorderColor;
-        ctx.font = `${16 * scale}px Arial`;
-        ctx.textAlign = 'center';
-        ctx.fillText(
-          this.$t(player.position),
-          orderWidth + nameWidth + 18.5 * scale,
-          (diameter + 13 * scale) * index + 27 * scale,
-        );
+        if (hasPosition) {
+          ctx.beginPath();
+          ctx.fillStyle = orderBorderColor;
+          ctx.font = `${16 * scale}px Arial`;
+          ctx.textAlign = 'center';
+          ctx.fillText(
+            this.$t(player.position),
+            orderWidth + nameWidth + 18.5 * scale,
+            (diameter + 13 * scale) * index + 27 * scale,
+          );
+        }
 
         ctx.beginPath();
         ctx.fillStyle = avatarBorderColor;
@@ -282,6 +292,7 @@ export default {
       });
 
       this.imgSrc = canvas.toDataURL('image/png');
+      this.$emit('rendered', canvas);
     },
     download() {
       const downloadLink = document.createElement('a');
