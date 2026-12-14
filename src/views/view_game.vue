@@ -166,6 +166,10 @@
             </div>
           </div>
           <div class="tags">
+            <div v-if="gameDateLabel" class="tag">{{ gameDateLabel }}</div>
+            <div v-if="time" class="tag">
+              {{ time }}
+            </div>
             <div v-if="period" class="tag">{{ period }}</div>
             <div v-if="league" class="tag">{{ league }}</div>
             <div v-if="group" class="tag">
@@ -174,9 +178,6 @@
             <div v-if="gameType" class="tag">{{ gameType }}</div>
             <div v-if="court" class="tag">{{ court }}</div>
             <div v-if="place" class="tag">{{ place }}</div>
-            <div v-if="time" class="tag">
-              {{ time }}
-            </div>
             <div v-if="isForcedMode" class="tag">
               {{ $t('box_forced_mode') }}
             </div>
@@ -2712,6 +2713,12 @@ export default {
       'isViewMode',
       'records',
     ]),
+    // 比賽日期（來自場次 ID：20261204-1 → 2026/12/4），截圖時才看得出是哪天
+    gameDateLabel() {
+      const [date] = (this.boxSummary.game || '').split('-');
+      if (!/^\d{8}$/.test(date)) return '';
+      return `${date.slice(0, 4)}/${+date.slice(4, 6)}/${+date.slice(6, 8)}`;
+    },
     canScreenshot() {
       return (
         this.box.slice(1).length &&
